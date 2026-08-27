@@ -18,7 +18,7 @@ Each file is self contained. Open it in a browser, no build step.
 |---|---|
 | `scene1.html` | Structure. Click the image to split it into four. Every square becomes a node in a tree, each row one level deeper. Hover a tile to see where it lives in the source. |
 | `scene2.html` | Averaging. Run a level and watch every node merge its pixels into one average, then label itself with the difference from its parent. A strip lists the values sent, and a side panel shows what the decoder holds so far. |
-| `index.html` | The full encoder and decoder. Breadth first walk, adaptive splitting on a threshold, a byte pipe in the middle, and a decoder that rebuilds the frame from nothing but the stream. |
+| `scene3.html` | The full encoder and decoder. Breadth first walk, adaptive splitting on a threshold, a byte pipe in the middle, and a decoder that rebuilds the frame from nothing but the stream. |
 
 ## How it works
 
@@ -28,13 +28,13 @@ Each file is self contained. Open it in a browser, no build step.
 4. Repeat, level by level. The decoder walks the same order, so it already knows which rectangle each incoming value belongs to. No coordinates travel on the wire.
 5. Because the coarse levels arrive first, the picture is recognisable long before it is finished. A viewer can scroll past and the server stops sending.
 
-`index.html` adds the adaptive part: a node only splits when its pixels stray further than a threshold from the node's mean, so flat regions cost one byte and busy regions get detail.
+`scene3.html` adds the adaptive part: a node only splits when its pixels stray further than a threshold from the node's mean, so flat regions cost one byte and busy regions get detail.
 
 ## Controls
 
 - Click the image or press `→` to split a level, `←` to merge one back.
 - In `scene2.html`, click a row or press `Enter` to encode that level.
-- In `index.html`, drag the step slider or press space to play the stream. Arrow keys single step.
+- In `scene3.html`, drag the step slider or press space to play the stream. Arrow keys single step.
 - Load your own image with the Load image button; it gets resized and converted to greyscale.
 
 ## Licence

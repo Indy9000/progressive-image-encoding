@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>Quadtree Progressive Encoder — Part 01</title>
+<title>Quadtree — Scene 03 · Encoder + Decoder</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,600;1,9..144,300&family=IBM+Plex+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -283,6 +283,10 @@ footer{
   font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint);
 }
 footer .kbd{border:1px solid var(--ctl);padding:3px 7px;color:var(--dim);letter-spacing:.1em}
+footer a{color:var(--amber-lo);text-decoration:none;border-bottom:1px solid rgba(154,90,18,.45);padding-bottom:1px;transition:color .18s,border-color .18s}
+footer a:hover{color:var(--amber);border-color:var(--amber)}
+footer .nav{margin-left:auto;display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
+footer .nav .mute{color:var(--faint)}
 .hidden-file{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 
 /* reveal */
@@ -321,7 +325,7 @@ footer{animation:rise .8s cubic-bezier(.19,.72,.2,1) .8s both}
 
   <header class="masthead">
     <div>
-      <div class="eyebrow">Signal Lab &nbsp;·&nbsp; Part 01 &nbsp;·&nbsp; Geometry only, no entropy coder</div>
+      <div class="eyebrow">Signal Lab &nbsp;·&nbsp; Scene 03 &nbsp;·&nbsp; Geometry only, no entropy coder</div>
       <h1>Quadtree<span class="slash">/</span><span class="it">Progressive</span><span class="dot">.</span></h1>
       <p class="lede">A square grayscale frame gets cut where it is busy and left whole where it is flat. Down the pipe travels almost nothing: one signed byte of <b>difference from the parent's colour</b>, plus a single <b>split bit</b>. The decoder never receives a coordinate. It runs the same breadth-first queue as the encoder, so it already knows which rectangle the next byte belongs to.</p>
     </div>
@@ -452,7 +456,7 @@ footer{animation:rise .8s cubic-bezier(.19,.72,.2,1) .8s both}
   <footer>
     <span><span class="kbd">←</span> <span class="kbd">→</span> single step</span>
     <span><span class="kbd">space</span> play / pause</span>
-    <span>Part 01 of 02 — entropy coding of the diff stream comes next</span>
+    <span class="nav"><a href="scene2.html">◂ Scene 2, Averages</a><span class="mute">Scene 3 of 3</span><a href="https://github.com/Indy9000/progressive-image-encoding">Code on GitHub</a></span>
   </footer>
 
 </div>

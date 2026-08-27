@@ -151,6 +151,10 @@ select option{background:#fff;color:var(--ink)}
 
 footer{margin-top:30px;display:flex;flex-wrap:wrap;gap:10px 26px;align-items:center;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint)}
 footer .kbd{border:1px solid var(--ctl);padding:3px 7px;color:var(--dim);letter-spacing:.1em}
+footer a{color:var(--amber-lo);text-decoration:none;border-bottom:1px solid rgba(154,90,18,.45);padding-bottom:1px;transition:color .18s,border-color .18s}
+footer a:hover{color:var(--amber);border-color:var(--amber)}
+footer .nav{margin-left:auto;display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
+footer .nav .mute{color:var(--faint)}
 
 @keyframes rise{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
 .masthead,.console,.strip,.stage{animation:rise .8s cubic-bezier(.19,.72,.2,1) both}
@@ -248,7 +252,7 @@ footer{animation:rise .8s cubic-bezier(.19,.72,.2,1) .6s both}
     <span><span class="kbd">enter</span> run next level</span>
     <span><span class="kbd">→</span> split &nbsp; <span class="kbd">←</span> merge</span>
     <span><span class="kbd">R</span> reset</span>
-    <span>Scene 02 of 03 — the decoder side comes next</span>
+    <span class="nav"><a href="scene1.html">◂ Scene 1, Structure</a><span class="mute">Scene 2 of 3</span><a href="scene3.html">Next: Scene 3, Encoder + Decoder ▸</a><a href="https://github.com/Indy9000/progressive-image-encoding">Code on GitHub</a></span>
   </footer>
 
 </div>
