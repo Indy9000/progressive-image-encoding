@@ -4,11 +4,13 @@ Interactive pages that show how an image can be sent as a quadtree: cut the pict
 
 ![Encoder, transport pipe and decoder side by side](screenshot.png)
 
+**[See it live](https://photo-enhancer.app/learn/progressive-image-encoding/scene1.html)** on photo-enhancer.app.
+
 Watch the explainer:
 
-- Instagram: https://www.instagram.com/coding.with.indy?igsi=MXZjNzRxYzUyNnN4cg%3D%3D&utm_source=qr
-- YouTube: https://youtube.com/shorts/KBU0uamjE6s?feature=share
-- TikTok: https://vm.tiktok.com/ZN8Nv9nqm/
+- [Instagram](https://www.instagram.com/coding.with.indy?igsi=MXZjNzRxYzUyNnN4cg%3D%3D&utm_source=qr)
+- [YouTube](https://youtube.com/shorts/KBU0uamjE6s?feature=share)
+- [TikTok](https://vm.tiktok.com/ZN8Nv9nqm/)
 
 ## The pages
 
