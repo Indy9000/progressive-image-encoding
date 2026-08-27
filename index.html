@@ -1,0 +1,1078 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Quadtree Progressive Encoder — Part 01</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,600;1,9..144,300&family=IBM+Plex+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f4f1ea;
+  --bg2:#efece3;
+  --panel:#fbfaf6;
+  --panel2:#f3f0e8;
+  --line:#c9c3b6;
+  --line2:#a9a396;
+  --ctl:#8b8577;
+  --ink:#1d1b17;
+  --dim:#6b665c;
+  --faint:#6f6a60;
+  --amber:#c9791a;
+  --amber-lo:#9a5a12;
+  --amber-glow:rgba(201,121,26,.45);
+  --amber-tint:rgba(201,121,26,.10);
+  --green:#2e8a5a;
+  --green-ink:#27754c;
+  --green-lo:#1f6640;
+  --mono:"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --disp:"Fraunces", Georgia, "Times New Roman", serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg);
+  color:var(--ink);
+  font-family:var(--mono);
+  font-size:13px;
+  font-weight:400;
+  line-height:1.5;
+  -webkit-font-smoothing:antialiased;
+  min-height:100vh;
+  overflow-x:hidden;
+}
+.grain,.vignette{position:fixed;inset:0;pointer-events:none;z-index:200}
+.grain{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='linear' slope='0.5' intercept='0.5'/%3E%3CfeFuncG type='linear' slope='0.5' intercept='0.5'/%3E%3CfeFuncB type='linear' slope='0.5' intercept='0.5'/%3E%3CfeFuncA type='linear' slope='0' intercept='1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity:.045;
+}
+/* inverted: a warm edge wash only. Nothing here may darken the page - it is filmed. */
+.vignette{
+  background:radial-gradient(ellipse 150% 110% at 50% -12%, rgba(201,121,26,.045), transparent 72%),
+             radial-gradient(ellipse 112% 108% at 50% 50%, transparent 70%, rgba(201,121,26,.04) 100%);
+}
+.wrap{max-width:1500px;margin:0 auto;padding:0 26px 70px;position:relative;z-index:1}
+
+/* ---------- masthead ---------- */
+.masthead{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:34px;align-items:end;
+  padding:52px 0 30px;
+}
+.eyebrow{
+  font-size:10px;letter-spacing:.24em;text-transform:uppercase;color:var(--amber-lo);
+  display:flex;align-items:center;gap:10px;margin-bottom:20px;
+}
+.eyebrow::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line2),transparent);max-width:220px}
+h1{
+  font-family:var(--disp);font-weight:300;
+  font-size:clamp(2.5rem,6.2vw,4.8rem);
+  line-height:.94;letter-spacing:-.025em;margin:0;color:var(--ink);
+}
+h1 .slash{color:var(--amber-lo);font-weight:300;padding:0 .06em;opacity:.9}
+h1 .it{font-style:italic}
+h1 .dot{color:var(--amber-lo);text-shadow:0 0 14px rgba(201,121,26,.26)}
+.lede{
+  max-width:60ch;margin:20px 0 0;color:var(--dim);font-size:12.5px;font-weight:300;line-height:1.72;
+}
+.lede b{color:var(--ink);font-weight:500}
+.mast-r{display:flex;gap:1px;background:var(--line);border:1px solid var(--line)}
+.chip{background:var(--panel);padding:12px 16px;min-width:104px}
+.chip span{display:block;font-size:9px;letter-spacing:.2em;color:var(--faint);text-transform:uppercase}
+.chip b{display:block;font-weight:500;font-size:14px;color:var(--ink);margin-top:5px;font-variant-numeric:tabular-nums}
+
+/* ---------- console ---------- */
+.console{
+  position:sticky;top:0;z-index:30;
+  margin:0 -26px;padding:14px 26px;
+  background:rgba(248,246,240,.88);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+  display:flex;flex-wrap:wrap;align-items:center;gap:0;
+}
+.cgroup{display:flex;align-items:center;gap:12px;padding:0 20px;border-right:1px solid var(--line)}
+.cgroup:first-child{padding-left:0}
+.cgroup:last-child{border-right:0;padding-right:0}
+.cgroup.grow{flex:1 1 320px;min-width:240px}
+.clabel{font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--faint);white-space:nowrap}
+.cval{font-size:12px;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;min-width:82px}
+.cval em{font-style:normal;color:var(--faint)}
+
+button,select,input{color-scheme:light}
+button,select{
+  font-family:var(--mono);font-size:10px;letter-spacing:.18em;text-transform:uppercase;
+  background-color:var(--panel);color:var(--dim);
+  border:1px solid var(--ctl);border-radius:0;
+  padding:8px 14px;cursor:pointer;
+  transition:color .18s,border-color .18s,box-shadow .18s,background-color .18s;
+  -webkit-appearance:none;appearance:none;
+}
+button:hover,select:hover{color:var(--amber-lo);border-color:var(--amber-lo);background-color:#fffefb}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--amber-lo);outline-offset:2px}
+button.is-on{color:var(--amber-lo);border-color:var(--amber-lo);background-color:var(--amber-tint);box-shadow:inset 0 0 0 1px rgba(201,121,26,.22)}
+select{padding-right:26px;background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gradient(135deg,var(--dim) 50%,transparent 50%);background-position:calc(100% - 14px) 55%,calc(100% - 9px) 55%;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+select option{background:#ffffff;color:var(--ink)}
+
+input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;height:20px;flex:1;min-width:110px;cursor:pointer;margin:0;accent-color:var(--amber)}
+input[type=range]::-webkit-slider-runnable-track{height:1px;background:var(--ctl)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:9px;height:16px;margin-top:-8px;background:var(--amber);border:1px solid var(--amber-lo);border-radius:0;box-shadow:0 1px 3px rgba(29,27,23,.26)}
+input[type=range]::-moz-range-track{height:1px;background:var(--ctl)}
+input[type=range]::-moz-range-thumb{width:9px;height:16px;border:1px solid var(--amber-lo);border-radius:0;background:var(--amber);box-shadow:0 1px 3px rgba(29,27,23,.26)}
+input[type=file]{color:var(--dim);background:var(--panel)}
+input[type=file]::-webkit-file-upload-button,input[type=file]::file-selector-button{
+  font-family:var(--mono);font-size:10px;letter-spacing:.18em;text-transform:uppercase;
+  background:var(--panel);color:var(--dim);border:1px solid var(--ctl);border-radius:0;
+  padding:8px 14px;cursor:pointer;
+}
+
+/* ---------- stages ---------- */
+.stages{
+  display:grid;grid-template-columns:1.12fr .76fr 1.12fr;
+  gap:1px;background:var(--line);
+  border:1px solid var(--line);border-top:0;
+}
+.panel{background:var(--panel);padding:24px 24px 28px;min-width:0;position:relative;display:flex;flex-direction:column}
+.panel--dec{background:linear-gradient(180deg,var(--panel),#f1f5f0)}
+.panel-hd{display:flex;align-items:baseline;gap:12px;margin-bottom:4px}
+.panel-num{font-size:10px;color:var(--amber-lo);letter-spacing:.16em}
+.panel--dec .panel-num{color:var(--green-lo)}
+.panel-name{font-size:10.5px;letter-spacing:.28em;text-transform:uppercase;color:var(--ink);font-weight:500}
+.panel-flow{margin-left:auto;font-size:11px;color:var(--faint)}
+.panel-sub{font-size:10.5px;color:var(--faint);letter-spacing:.02em;margin:0 0 20px;font-weight:300;line-height:1.6}
+
+.frame{position:relative;margin:0 auto;width:100%;max-width:384px}
+.frame::before{
+  content:"";position:absolute;inset:-9px;border:1px solid var(--line);pointer-events:none;
+}
+.frame::after{
+  content:"";position:absolute;inset:-9px;pointer-events:none;
+  background:
+    linear-gradient(var(--amber-lo),var(--amber-lo)) left top/9px 1px no-repeat,
+    linear-gradient(var(--amber-lo),var(--amber-lo)) left top/1px 9px no-repeat,
+    linear-gradient(var(--amber-lo),var(--amber-lo)) right bottom/9px 1px no-repeat,
+    linear-gradient(var(--amber-lo),var(--amber-lo)) right bottom/1px 9px no-repeat;
+  opacity:.75;
+}
+.panel--dec .frame::after{
+  background:
+    linear-gradient(var(--green-lo),var(--green-lo)) left top/9px 1px no-repeat,
+    linear-gradient(var(--green-lo),var(--green-lo)) left top/1px 9px no-repeat,
+    linear-gradient(var(--green-lo),var(--green-lo)) right bottom/9px 1px no-repeat,
+    linear-gradient(var(--green-lo),var(--green-lo)) right bottom/1px 9px no-repeat;
+}
+canvas{display:block;width:100%;height:auto;aspect-ratio:1/1;background:#e9e5db;image-rendering:pixelated}
+
+/* readout grid */
+.readout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:30px}
+.rt{background:var(--panel2);padding:9px 12px;min-width:0}
+.rt span{display:block;font-size:9px;letter-spacing:.18em;text-transform:uppercase;color:var(--faint)}
+.rt b{display:block;font-weight:400;font-size:12.5px;color:var(--ink);margin-top:4px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rt.wide{grid-column:1 / -1}
+.rt b.amber{color:var(--amber-lo)}
+.rt b.mute{color:var(--faint)}
+.legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:14px;font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+.legend i{display:inline-block;width:14px;height:0;border-top:1px solid;margin-right:7px;vertical-align:middle;font-style:normal}
+.lg-cur i{border-color:var(--amber);border-top-width:2px}
+.lg-par i{border-color:var(--amber-lo);border-top-style:dashed}
+.lg-leaf i{border-color:rgba(201,121,26,.55)}
+
+/* ---------- pipe ---------- */
+.pipe-shell{position:relative;flex:1;display:flex;flex-direction:column;min-height:0}
+.pipe{
+  position:relative;
+  border-left:1px solid var(--line2);
+  padding:2px 0 2px 14px;
+  -webkit-mask-image:linear-gradient(180deg,transparent 0,#000 14%,#000 100%);
+  mask-image:linear-gradient(180deg,transparent 0,#000 14%,#000 100%);
+}
+.pipe::before{
+  content:"";position:absolute;left:-1px;top:0;width:1px;height:38px;
+  background:linear-gradient(180deg,transparent,var(--amber),transparent);
+  animation:scan 3.4s linear infinite;
+}
+@keyframes scan{0%{top:-40px}100%{top:100%}}
+.cell{
+  display:flex;gap:12px;align-items:center;
+  height:21px;font-size:11.5px;letter-spacing:.02em;color:var(--ink);
+  font-variant-numeric:tabular-nums;position:relative;white-space:nowrap;
+}
+.cell i{font-style:normal}
+.c-i{color:#4d4840;width:6.2em}
+.c-d{width:8.4em}
+.c-f{width:1.2em;text-align:center;color:#4d4840}
+.cell--split .c-f{color:var(--amber-lo)}
+.cell--live{color:var(--amber-lo);font-weight:600}
+.cell--live .c-i{color:var(--amber-lo)}
+.cell--live::before{
+  content:"";position:absolute;left:-15px;top:50%;width:9px;height:1px;background:var(--amber-lo);
+  box-shadow:0 0 4px rgba(201,121,26,.5);
+}
+.cell--off{opacity:.24 !important}
+.cell--off::after{content:"·······································";color:var(--line2);letter-spacing:.1em}
+
+.meter{margin-top:26px;border-top:1px solid var(--line);padding-top:18px}
+.meter-row{display:flex;justify-content:space-between;align-items:baseline;font-size:11.5px;color:var(--dim);font-variant-numeric:tabular-nums;margin-bottom:7px}
+.meter-row span{font-size:9px;letter-spacing:.18em;text-transform:uppercase;color:var(--faint)}
+.meter-row b{font-weight:400;color:var(--ink)}
+.bar{height:3px;background:#e2ddd0;position:relative;overflow:hidden;margin-top:12px}
+.bar-fill{position:absolute;left:0;top:0;bottom:0;background:var(--amber);box-shadow:0 0 5px rgba(201,121,26,.42);width:0;transition:width .09s linear}
+.bar-ticks{display:flex;justify-content:space-between;font-size:8.5px;letter-spacing:.14em;color:var(--faint);margin-top:6px;text-transform:uppercase}
+.ratio{margin-top:20px;display:flex;align-items:baseline;gap:10px}
+.ratio b{font-family:var(--disp);font-weight:400;font-size:34px;color:var(--amber);line-height:1}
+.ratio span{font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--faint)}
+
+/* ---------- decoder extras ---------- */
+.depth{margin-top:30px;border-top:1px solid var(--line);padding-top:18px}
+.depth-hd{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}
+.depth-hd span{font-size:9px;letter-spacing:.18em;text-transform:uppercase;color:var(--faint)}
+.depth-hd b{font-weight:400;font-size:12.5px;color:var(--green-ink);font-variant-numeric:tabular-nums}
+.ticks{display:flex;gap:4px;align-items:flex-end;height:34px}
+.tk{flex:1;background:#e7e4d9;border-bottom:1px solid var(--ctl);transition:background .16s,box-shadow .16s,height .16s}
+.tk.on{background:rgba(46,138,90,.30);border-bottom-color:var(--green)}
+.tk.cur{background:var(--green);box-shadow:0 0 0 1px rgba(31,102,64,.45)}
+.tk-lab{display:flex;gap:4px;margin-top:6px}
+.tk-lab i{flex:1;text-align:center;font-style:normal;font-size:8.5px;color:var(--faint)}
+.dstat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:24px}
+.dstat .rt b{color:var(--green-ink)}
+
+/* ---------- tree ---------- */
+.panel--tree{grid-column:1 / -1;background:linear-gradient(180deg,var(--panel),#f2efe6)}
+.frame--tree{max-width:none}
+.tree-wrap{display:flex;align-items:stretch;gap:14px;width:100%}
+.tree-gutter{position:relative;flex:0 0 66px;min-width:66px}
+.tg{
+  position:absolute;left:0;right:0;display:flex;align-items:center;gap:7px;
+  font-size:8.5px;letter-spacing:.18em;text-transform:uppercase;
+  white-space:nowrap;transition:color .18s;
+}
+.tg i{font-style:normal}
+.tg .tg-l{color:var(--dim)}
+.tg .tg-s{color:var(--faint);font-variant-numeric:tabular-nums}
+.tg.on .tg-l,.tg.on .tg-s{color:var(--amber-lo);font-weight:600}
+.tree-hold{position:relative;flex:1 1 auto;min-width:0}
+#treeCanvas{
+  display:block;width:100%;height:auto;aspect-ratio:auto;
+  background:transparent;image-rendering:auto;cursor:crosshair;
+}
+.lg-pend i{border-color:var(--line2)}
+.tt{
+  position:absolute;left:0;top:0;z-index:20;pointer-events:none;opacity:0;
+  background:rgba(255,254,251,.98);border:1px solid var(--ctl);
+  padding:9px 11px;font-size:10px;line-height:1.75;color:var(--dim);
+  font-variant-numeric:tabular-nums;white-space:nowrap;
+  box-shadow:0 8px 22px rgba(29,27,23,.16);transition:opacity .12s;
+}
+.tt.on{opacity:1}
+.tt b{color:var(--ink);font-weight:400}
+.tt b.amber{color:var(--amber-lo)}
+.tt b.mute{color:var(--faint)}
+.tt em{
+  font-style:normal;color:var(--faint);letter-spacing:.16em;text-transform:uppercase;
+  font-size:8.5px;display:inline-block;min-width:5.4em;
+}
+@media (max-width:720px){
+  .tree-gutter{flex:0 0 50px;min-width:50px}
+  .tg{font-size:8px;letter-spacing:.1em;gap:5px}
+  .tree-wrap{gap:9px}
+}
+
+footer{
+  margin-top:34px;display:flex;flex-wrap:wrap;gap:10px 26px;align-items:center;
+  font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint);
+}
+footer .kbd{border:1px solid var(--ctl);padding:3px 7px;color:var(--dim);letter-spacing:.1em}
+.hidden-file{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+
+/* reveal */
+@keyframes rise{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+.masthead,.console,.panel{animation:rise .8s cubic-bezier(.19,.72,.2,1) both}
+.masthead{animation-delay:.04s}
+.console{animation-delay:.16s}
+.panel:nth-child(1){animation-delay:.3s}
+.panel:nth-child(2){animation-delay:.42s}
+.panel:nth-child(3){animation-delay:.54s}
+.panel:nth-child(4){animation-delay:.66s}
+footer{animation:rise .8s cubic-bezier(.19,.72,.2,1) .8s both}
+
+@media (max-width:1080px){
+  .stages{grid-template-columns:1fr}
+  .panel-flow{transform:rotate(90deg)}
+  .pipe{min-height:250px}
+}
+@media (max-width:720px){
+  .wrap{padding:0 16px 50px}
+  .console{margin:0 -16px;padding:12px 16px;gap:8px}
+  .cgroup{border-right:0;padding:0}
+  .cgroup.grow{flex-basis:100%}
+  .masthead{grid-template-columns:1fr;align-items:start;padding-top:36px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.001s !important;animation-delay:0s !important;transition-duration:.001s !important}
+}
+</style>
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+<div class="vignette" aria-hidden="true"></div>
+
+<div class="wrap">
+
+  <header class="masthead">
+    <div>
+      <div class="eyebrow">Signal Lab &nbsp;·&nbsp; Part 01 &nbsp;·&nbsp; Geometry only, no entropy coder</div>
+      <h1>Quadtree<span class="slash">/</span><span class="it">Progressive</span><span class="dot">.</span></h1>
+      <p class="lede">A square grayscale frame gets cut where it is busy and left whole where it is flat. Down the pipe travels almost nothing: one signed byte of <b>difference from the parent's colour</b>, plus a single <b>split bit</b>. The decoder never receives a coordinate. It runs the same breadth-first queue as the encoder, so it already knows which rectangle the next byte belongs to.</p>
+    </div>
+    <div class="mast-r">
+      <div class="chip"><span>Source</span><b id="chipSize">128 × 128</b></div>
+      <div class="chip"><span>Nodes</span><b id="chipNodes">—</b></div>
+      <div class="chip"><span>Max depth</span><b id="chipDepth">—</b></div>
+    </div>
+  </header>
+
+  <div class="console">
+    <div class="cgroup">
+      <button id="playBtn" type="button" aria-label="Play or pause the stream">Play</button>
+      <label class="clabel" for="speedSel">Rate</label>
+      <select id="speedSel" aria-label="Steps per tick">
+        <option value="1">1×</option>
+        <option value="4" selected>4×</option>
+        <option value="16">16×</option>
+        <option value="64">64×</option>
+      </select>
+    </div>
+    <div class="cgroup grow">
+      <label class="clabel" for="stepRange">Step</label>
+      <input id="stepRange" type="range" min="0" max="1" value="0" step="1" aria-label="Scrub the stream">
+      <div class="cval" id="stepOut">0 <em>/</em> 0</div>
+    </div>
+    <div class="cgroup">
+      <label class="clabel" for="thrRange">Threshold</label>
+      <input id="thrRange" type="range" min="0" max="128" value="24" step="1" style="flex:0 0 120px" aria-label="Split threshold">
+      <div class="cval" id="thrOut" style="min-width:34px">24</div>
+    </div>
+    <div class="cgroup">
+      <button id="loadBtn" type="button">Load image</button>
+      <button id="resetBtn" type="button">Default</button>
+      <input id="fileIn" class="hidden-file" type="file" accept="image/*" tabindex="-1">
+    </div>
+  </div>
+
+  <main class="stages">
+
+    <section class="panel panel--enc">
+      <div class="panel-hd">
+        <div class="panel-num">01</div>
+        <div class="panel-name">Encoder</div>
+        <div class="panel-flow" aria-hidden="true">▸</div>
+      </div>
+      <p class="panel-sub">Breadth-first walk. A node splits when the worst pixel inside it strays further than the threshold from the node's mean.</p>
+      <div class="frame"><canvas id="encCanvas" aria-label="Source image with quadtree overlay"></canvas></div>
+      <div class="legend">
+        <span class="lg-cur"><i></i>current</span>
+        <span class="lg-par"><i></i>parent</span>
+        <span class="lg-leaf"><i></i>settled leaves</span>
+      </div>
+      <div class="readout">
+        <div class="rt"><span>Index</span><b id="rIdx">—</b></div>
+        <div class="rt"><span>Depth</span><b id="rDepth">—</b></div>
+        <div class="rt wide"><span>Rect x, y, w, h</span><b id="rRect">—</b></div>
+        <div class="rt"><span>Avg</span><b id="rAvg">—</b></div>
+        <div class="rt"><span>Parent avg</span><b id="rPar">—</b></div>
+        <div class="rt"><span>Diff sent</span><b id="rDiff" class="amber">—</b></div>
+        <div class="rt"><span>Split</span><b id="rSplit">—</b></div>
+      </div>
+    </section>
+
+    <section class="panel panel--pipe">
+      <div class="panel-hd">
+        <div class="panel-num">02</div>
+        <div class="panel-name">Transport</div>
+        <div class="panel-flow" aria-hidden="true">▸</div>
+      </div>
+      <p class="panel-sub">Nine bits per node. Nothing else is on the wire.</p>
+      <div class="pipe-shell">
+        <div class="pipe" id="pipe" aria-hidden="true"></div>
+      </div>
+      <div class="meter">
+        <div class="meter-row"><span>Sent</span><b id="bSent">0 B</b></div>
+        <div class="meter-row"><span>Raw frame</span><b id="bRaw">16,384 B</b></div>
+        <div class="bar"><div class="bar-fill" id="bFill"></div></div>
+        <div class="bar-ticks"><i>0</i><i>raw size</i></div>
+        <div class="ratio"><b id="bRatio">—</b><span>compression</span></div>
+      </div>
+    </section>
+
+    <section class="panel panel--dec">
+      <div class="panel-hd">
+        <div class="panel-num">03</div>
+        <div class="panel-name">Decoder</div>
+        <div class="panel-flow" aria-hidden="true">■</div>
+      </div>
+      <p class="panel-sub">Starts at flat mid-grey. Rebuilds every rectangle from its own mirrored queue, then paints parent + diff.</p>
+      <div class="frame"><canvas id="decCanvas" aria-label="Progressively decoded image"></canvas></div>
+      <div class="depth">
+        <div class="depth-hd"><span>Tree level</span><b id="dLevel">— / —</b></div>
+        <div class="ticks" id="ticks"></div>
+        <div class="tk-lab" id="tickLabs"></div>
+      </div>
+      <div class="dstat">
+        <div class="rt"><span>Nodes decoded</span><b id="dNodes">0</b></div>
+        <div class="rt"><span>Queue pending</span><b id="dQueue">0</b></div>
+      </div>
+    </section>
+
+    <section class="panel panel--tree">
+      <div class="panel-hd">
+        <div class="panel-num">04</div>
+        <div class="panel-name">Tree</div>
+        <div class="panel-flow" aria-hidden="true">◆</div>
+      </div>
+      <p class="panel-sub">Each row is one depth; a node's children sit within its span.</p>
+      <div class="frame frame--tree">
+        <div class="tree-wrap">
+          <div class="tree-gutter" id="treeGutter" aria-hidden="true"></div>
+          <div class="tree-hold" id="treeHold">
+            <canvas id="treeCanvas" aria-label="Quadtree structure, one row per depth"></canvas>
+            <div class="tt" id="treeTip" aria-hidden="true"></div>
+          </div>
+        </div>
+      </div>
+      <div class="legend">
+        <span class="lg-cur"><i></i>current + ancestors</span>
+        <span class="lg-leaf"><i></i>leaf edge</span>
+        <span class="lg-pend"><i></i>not sent yet</span>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <span><span class="kbd">←</span> <span class="kbd">→</span> single step</span>
+    <span><span class="kbd">space</span> play / pause</span>
+    <span>Part 01 of 02 — entropy coding of the diff stream comes next</span>
+  </footer>
+
+</div>
+
+<script>
+(function(){
+'use strict';
+
+var S=128, VIEW=384, SC=VIEW/S, RAW=S*S;
+// the three reticle tones: one of them always clears 3:1 against whatever pixel it lands on
+var RET_PAPER='rgba(251,250,246,0.95)', RET_INK='rgba(29,27,23,0.86)', RET_AMBER='#c9791a';
+var dpr=Math.min(2, window.devicePixelRatio||1);
+var $=function(id){return document.getElementById(id);};
+var clamp=function(v,a,b){return v<a?a:(v>b?b:v);};
+
+/* ---------------- canvases ---------------- */
+function fitCanvas(cv){
+  cv.width=Math.round(VIEW*dpr); cv.height=Math.round(VIEW*dpr);
+  var c=cv.getContext('2d');
+  c.setTransform(dpr,0,0,dpr,0,0);
+  c.imageSmoothingEnabled=false;
+  return c;
+}
+var encCv=$('encCanvas'), decCv=$('decCanvas');
+var ectx=fitCanvas(encCv), dctx=fitCanvas(decCv);
+var leafCv=document.createElement('canvas'), lctx=fitCanvas(leafCv);
+
+var srcOff=document.createElement('canvas'); srcOff.width=srcOff.height=S;
+var sctx=srcOff.getContext('2d');
+var decOff=document.createElement('canvas'); decOff.width=decOff.height=S;
+var doctx=decOff.getContext('2d');
+var decImg=doctx.createImageData(S,S), decBuf=decImg.data;
+for(var ai=3;ai<decBuf.length;ai+=4) decBuf[ai]=255;
+
+var pix=new Uint8Array(RAW);
+
+/* ---------------- source images ---------------- */
+function ingest(draw){
+  var t=document.createElement('canvas'); t.width=t.height=S;
+  var tc=t.getContext('2d');
+  tc.fillStyle='#000'; tc.fillRect(0,0,S,S);
+  draw(tc);
+  var d=tc.getImageData(0,0,S,S).data;
+  var out=sctx.createImageData(S,S), o=out.data;
+  for(var i=0;i<RAW;i++){
+    var j=i*4;
+    var v=Math.round(0.299*d[j]+0.587*d[j+1]+0.114*d[j+2]);
+    pix[i]=v; o[j]=v; o[j+1]=v; o[j+2]=v; o[j+3]=255;
+  }
+  sctx.putImageData(out,0,0);
+}
+
+function defaultImage(){
+  ingest(function(g){
+    var rg=g.createRadialGradient(S*0.34,S*0.26,1, S*0.34,S*0.26,S*0.95);
+    rg.addColorStop(0,'#f4f4f4');
+    rg.addColorStop(0.45,'#8a8a8a');
+    rg.addColorStop(0.8,'#3a3a3a');
+    rg.addColorStop(1,'#0d0d0d');
+    g.fillStyle=rg; g.fillRect(0,0,S,S);
+
+    g.fillStyle='#ededed';
+    g.beginPath(); g.moveTo(0,S); g.lineTo(S,S*0.44); g.lineTo(S,S); g.closePath(); g.fill();
+
+    g.fillStyle='#161616';
+    g.fillRect(Math.round(S*0.56),Math.round(S*0.09),Math.round(S*0.32),Math.round(S*0.21));
+
+    g.fillStyle='#f6f6f6';
+    g.beginPath(); g.arc(S*0.31,S*0.70,S*0.155,0,Math.PI*2); g.fill();
+
+    g.fillStyle='#5a5a5a';
+    g.beginPath(); g.arc(S*0.74,S*0.62,S*0.09,0,Math.PI*2); g.fill();
+  });
+}
+
+function imageFromFile(file){
+  var fr=new FileReader();
+  fr.onload=function(){
+    var im=new Image();
+    im.onload=function(){
+      ingest(function(g){
+        g.imageSmoothingEnabled=true;
+        var s=Math.max(S/im.width, S/im.height);
+        var w=im.width*s, h=im.height*s;
+        g.drawImage(im,(S-w)/2,(S-h)/2,w,h);
+      });
+      regenerate(0);
+      play();
+    };
+    im.src=fr.result;
+  };
+  // data: URLs keep the canvas untainted, which plain object URLs do not guarantee under file://
+  fr.readAsDataURL(file);
+}
+
+/* ---------------- encoder ---------------- */
+var nodes=[], stream=[], N=0, maxLevel=0, T=24;
+
+function build(thr){
+  nodes=[]; stream=[]; maxLevel=0;
+  var q=[{x:0,y:0,w:S,h:S,pa:128,d:0,parent:-1}], head=0;
+  while(head<q.length){
+    var r=q[head++];
+    var y,x,row,sum=0;
+    for(y=r.y;y<r.y+r.h;y++){ row=y*S; for(x=r.x;x<r.x+r.w;x++) sum+=pix[row+x]; }
+    var avg=Math.round(sum/(r.w*r.h));
+    var dev=0;
+    for(y=r.y;y<r.y+r.h;y++){ row=y*S; for(x=r.x;x<r.x+r.w;x++){ var e=pix[row+x]-avg; if(e<0)e=-e; if(e>dev)dev=e; } }
+    var split=(r.w>1 && dev>thr);
+    var diff=clamp(avg-r.pa,-128,127);
+    var col=clamp(r.pa+diff,0,255);
+    var idx=nodes.length;
+    nodes.push({index:idx,rect:{x:r.x,y:r.y,w:r.w,h:r.h},avg:avg,parentAvg:r.pa,diff:diff,split:split,depth:r.d,parent:r.parent,dev:dev});
+    stream.push({diff:diff,split:split});
+    if(r.d>maxLevel) maxLevel=r.d;
+    if(split){
+      var hw=r.w>>1, hh=r.h>>1, nd=r.d+1;
+      // children reuse the DECODED colour so encoder and decoder stay in lockstep after diff clamping
+      q.push({x:r.x,     y:r.y,     w:hw,h:hh,pa:col,d:nd,parent:idx});
+      q.push({x:r.x+hw,  y:r.y,     w:hw,h:hh,pa:col,d:nd,parent:idx});
+      q.push({x:r.x,     y:r.y+hh,  w:hw,h:hh,pa:col,d:nd,parent:idx});
+      q.push({x:r.x+hw,  y:r.y+hh,  w:hw,h:hh,pa:col,d:nd,parent:idx});
+    }
+  }
+  N=nodes.length;
+}
+
+/* ---------------- decoder ---------------- */
+var dec={q:[],head:0,k:0,level:0};
+
+function decReset(){
+  dec.q=[{x:0,y:0,w:S,h:S,pa:128,d:0}]; dec.head=0; dec.k=0; dec.level=0;
+  for(var i=0;i<RAW;i++){ var o=i*4; decBuf[o]=128; decBuf[o+1]=128; decBuf[o+2]=128; }
+}
+
+function decTo(k){
+  if(k<dec.k) decReset();
+  while(dec.k<k){
+    var e=stream[dec.k];
+    var r=dec.q[dec.head++];
+    var col=clamp(r.pa+e.diff,0,255);
+    for(var y=r.y;y<r.y+r.h;y++){
+      var o=(y*S+r.x)*4;
+      for(var x=0;x<r.w;x++){ decBuf[o]=col; decBuf[o+1]=col; decBuf[o+2]=col; o+=4; }
+    }
+    if(e.split){
+      var hw=r.w>>1, hh=r.h>>1, nd=r.d+1;
+      dec.q.push({x:r.x,    y:r.y,    w:hw,h:hh,pa:col,d:nd});
+      dec.q.push({x:r.x+hw, y:r.y,    w:hw,h:hh,pa:col,d:nd});
+      dec.q.push({x:r.x,    y:r.y+hh, w:hw,h:hh,pa:col,d:nd});
+      dec.q.push({x:r.x+hw, y:r.y+hh, w:hw,h:hh,pa:col,d:nd});
+    }
+    dec.level=r.d;
+    dec.k++;
+  }
+}
+
+/* ---------------- leaf hairline cache ---------------- */
+var leafK=0;
+function leafReset(){ lctx.clearRect(0,0,VIEW,VIEW); leafK=0; }
+function leafTo(k){
+  if(k<leafK) leafReset();
+  if(k===leafK) return;
+  lctx.strokeStyle='rgba(201,121,26,0.55)';
+  lctx.lineWidth=1;
+  lctx.beginPath();
+  for(var i=leafK;i<k;i++){
+    var n=nodes[i];
+    if(n.split) continue;
+    var r=n.rect;
+    lctx.rect(r.x*SC+0.5, r.y*SC+0.5, Math.max(1,r.w*SC-1), Math.max(1,r.h*SC-1));
+  }
+  lctx.stroke();
+  leafK=k;
+}
+
+/* ---------------- transport rows ---------------- */
+var ROWS=24, rowEls=[];
+(function(){
+  var pipe=$('pipe');
+  for(var i=0;i<ROWS;i++){
+    var d=document.createElement('div');
+    d.className='cell cell--off';
+    d.appendChild(document.createElement('i')).className='c-i';
+    d.appendChild(document.createElement('i')).className='c-d';
+    d.appendChild(document.createElement('i')).className='c-f';
+    pipe.appendChild(d); rowEls.push(d);
+  }
+})();
+
+function fmtDiff(v){ return (v<0?'-':'+')+String(Math.abs(v)).padStart(3,'0'); }
+
+function paintPipe(k){
+  for(var r=0;r<ROWS;r++){
+    var el=rowEls[r], i=k-ROWS+r;
+    if(i<0||i>=N){
+      el.className='cell cell--off';
+      el.children[0].textContent=''; el.children[1].textContent=''; el.children[2].textContent='';
+      continue;
+    }
+    var e=stream[i], live=(i===k-1);
+    el.className='cell'+(e.split?' cell--split':'')+(live?' cell--live':'');
+    el.children[0].textContent='#'+String(i).padStart(5,'0');
+    el.children[1].textContent='diff:'+fmtDiff(e.diff);
+    el.children[2].textContent=e.split?'S':'·';
+  }
+}
+
+/* ---------------- depth ticks ---------------- */
+function buildTicks(){
+  var t=$('ticks'), l=$('tickLabs');
+  t.innerHTML=''; l.innerHTML='';
+  for(var i=0;i<=maxLevel;i++){
+    var d=document.createElement('div');
+    d.className='tk';
+    d.style.height=(38+i*4)+'%';
+    t.appendChild(d);
+    var s=document.createElement('i');
+    s.textContent=String(i);
+    l.appendChild(s);
+  }
+}
+function paintTicks(k){
+  var t=$('ticks').children, cur = k>0 ? dec.level : -1;
+  for(var i=0;i<t.length;i++){
+    t[i].className='tk'+(cur>=0 && i<=cur ? ' on':'')+(i===cur?' cur':'');
+  }
+  $('dLevel').textContent = (cur<0?'—':cur)+' / '+maxLevel;
+}
+
+/* ---------------- tree (icicle) ---------------- */
+var TROW=26, TGAP=2, TSTRIDE=TROW+TGAP;
+var treeCv=$('treeCanvas'), tctx=treeCv.getContext('2d');
+var treeHold=$('treeHold'), treeGutter=$('treeGutter'), treeTip=$('treeTip');
+var TW=0, TH=0, hoverIdx=-1, gutEls=[], gutOn=-2;
+var nx=null, ncol=null, dStart=null, dEnd=null;
+
+var POW=new Float64Array(32), GRAY=new Array(256);
+(function(){
+  for(var i=0;i<32;i++) POW[i]=Math.pow(0.25,i);
+  for(var g=0;g<256;g++) GRAY[g]='rgb('+g+','+g+','+g+')';
+})();
+
+function treeBuild(){
+  hoverIdx=-1; treeTip.classList.remove('on');
+  nx=new Float64Array(N); ncol=new Uint8Array(N);
+  var kids=new Int32Array(N);
+  dStart=new Int32Array(maxLevel+1); dEnd=new Int32Array(maxLevel+1);
+  for(var d=0;d<=maxLevel;d++){ dStart[d]=-1; dEnd[d]=-1; }
+  for(var i=0;i<N;i++){
+    var n=nodes[i], dd=n.depth;
+    ncol[i]=clamp(n.parentAvg+n.diff,0,255);
+    // BFS order means a parent is always built before its children, so one pass suffices
+    nx[i] = i===0 ? 0 : nx[n.parent] + (kids[n.parent]++)*POW[dd];
+    if(dStart[dd]<0) dStart[dd]=i;
+    dEnd[dd]=i;
+  }
+  buildGutter();
+  fitTree();
+}
+
+function buildGutter(){
+  var h='';
+  for(var d=0;d<=maxLevel;d++){
+    h+='<div class="tg" style="top:'+(d*TSTRIDE)+'px;height:'+TROW+'px">'+
+       '<i class="tg-l">L'+d+'</i><i class="tg-s">'+(S>>d)+'²</i></div>';
+  }
+  treeGutter.innerHTML=h;
+  gutEls=treeGutter.children; gutOn=-2;
+}
+
+function paintGutter(cur){
+  if(cur===gutOn) return;
+  for(var i=0;i<gutEls.length;i++) gutEls[i].className = (i===cur) ? 'tg on' : 'tg';
+  gutOn=cur;
+}
+
+function fitTree(){
+  TW=treeHold.clientWidth||0;
+  TH=(maxLevel+1)*TSTRIDE-TGAP;
+  treeCv.style.height=TH+'px';
+  treeCv.width=Math.max(1,Math.round(TW*dpr));
+  treeCv.height=Math.max(1,Math.round(TH*dpr));
+  tctx.setTransform(dpr,0,0,dpr,0,0);
+}
+
+function drawTree(){
+  if(!TW || !N) return;
+  tctx.clearRect(0,0,TW,TH);
+
+  var i,n,d,w;
+
+  // not yet on the wire: barely there, just enough to hint the shape still to come
+  tctx.fillStyle='rgba(29,27,23,0.085)';
+  for(i=k;i<N;i++){
+    d=nodes[i].depth;
+    tctx.fillRect(nx[i]*TW, d*TSTRIDE, TW*POW[d], TROW);
+  }
+
+  var last=-1;
+  for(i=0;i<k;i++){
+    n=nodes[i]; d=n.depth;
+    if(ncol[i]!==last){ last=ncol[i]; tctx.fillStyle=GRAY[last]; }
+    tctx.fillRect(nx[i]*TW, d*TSTRIDE, TW*POW[d], TROW);
+  }
+
+  tctx.fillStyle='rgba(201,121,26,0.85)';
+  for(i=0;i<k;i++){
+    n=nodes[i];
+    if(n.split) continue;
+    d=n.depth;
+    tctx.fillRect(nx[i]*TW, d*TSTRIDE+TROW-1, TW*POW[d], 1);
+  }
+
+  if(k>0){
+    var cur=k-1, chain=[], ci=cur;
+    while(ci>=0){ chain.push(ci); ci=nodes[ci].parent; }
+
+    tctx.save();
+    tctx.strokeStyle='rgba(201,121,26,0.72)';
+    tctx.lineWidth=1;
+    for(i=1;i<chain.length;i++){
+      var a=chain[i], ad=nodes[a].depth; w=TW*POW[ad];
+      if(w<2) continue;
+      tctx.strokeRect(Math.round(nx[a]*TW)+0.5, ad*TSTRIDE+0.5, Math.round(w)-1, TROW-1);
+    }
+
+    tctx.beginPath();
+    for(i=0;i<chain.length;i++){
+      var b=chain[i], bd=nodes[b].depth;
+      var cx=nx[b]*TW+TW*POW[bd]/2, cy=bd*TSTRIDE+TROW/2;
+      if(i===0) tctx.moveTo(cx,cy); else tctx.lineTo(cx,cy);
+    }
+    tctx.strokeStyle='rgba(154,90,18,0.9)';
+    tctx.shadowColor='rgba(201,121,26,0.30)'; tctx.shadowBlur=3;
+    tctx.stroke();
+
+    var cd=nodes[cur].depth, cw=TW*POW[cd];
+    if(cw<2) cw=2;
+    var cx2=Math.min(nx[cur]*TW, TW-cw);
+    // node fills are the decoded greys, i.e. the whole tonal range: same paper/ink/amber sandwich
+    tctx.shadowBlur=0;
+    var tcx=cx2-0.25, tcy=cd*TSTRIDE+0.75, tcw=cw+0.5, tch=TROW-1.5;
+    tctx.strokeStyle=RET_PAPER; tctx.lineWidth=5.5; tctx.strokeRect(tcx,tcy,tcw,tch);
+    tctx.strokeStyle=RET_INK;   tctx.lineWidth=3.75;   tctx.strokeRect(tcx,tcy,tcw,tch);
+    tctx.shadowColor='rgba(201,121,26,0.45)'; tctx.shadowBlur=4;
+    tctx.strokeStyle=RET_AMBER; tctx.lineWidth=1.75; tctx.strokeRect(tcx,tcy,tcw,tch);
+    tctx.restore();
+  }
+
+  if(hoverIdx>=0){
+    var hd=nodes[hoverIdx].depth, hw=TW*POW[hd];
+    if(hw<2) hw=2;
+    var hx=Math.min(nx[hoverIdx]*TW, TW-hw);
+    tctx.save();
+    tctx.strokeStyle='rgba(251,250,246,0.9)'; tctx.lineWidth=3;
+    tctx.strokeRect(hx-0.5, hd*TSTRIDE-0.5, hw+1, TROW+1);
+    tctx.strokeStyle='rgba(29,27,23,0.86)'; tctx.lineWidth=1.25;
+    tctx.strokeRect(hx-0.5, hd*TSTRIDE-0.5, hw+1, TROW+1);
+    tctx.restore();
+  }
+}
+
+function treeHit(mx,my){
+  if(!TW || !N) return -1;
+  var d=Math.floor(my/TSTRIDE);
+  if(d<0 || d>maxLevel) return -1;
+  if(my-d*TSTRIDE>TROW) return -1;
+  var lo=dStart[d], hi=dEnd[d];
+  if(lo<0) return -1;
+  var t=mx/TW, best=-1;
+  while(lo<=hi){
+    var mid=(lo+hi)>>1;
+    if(nx[mid]<=t){ best=mid; lo=mid+1; } else hi=mid-1;
+  }
+  if(best<0) return -1;
+  return (t < nx[best]+POW[d]) ? best : -1;
+}
+
+function treeXY(e){
+  var r=treeCv.getBoundingClientRect();
+  if(!r.width || !r.height) return null;
+  return {x:(e.clientX-r.left)*(TW/r.width), y:(e.clientY-r.top)*(TH/r.height)};
+}
+
+function showTip(i,mx,my){
+  var n=nodes[i];
+  treeTip.innerHTML=
+    '<em>Index</em><b>#'+String(n.index).padStart(5,'0')+'</b><br>'+
+    '<em>Depth</em><b>'+n.depth+' / '+maxLevel+'</b><br>'+
+    '<em>Rect</em><b>'+n.rect.x+', '+n.rect.y+', '+n.rect.w+', '+n.rect.h+'</b><br>'+
+    '<em>Avg</em><b>'+n.avg+'</b><br>'+
+    '<em>Diff</em><b class="amber">'+fmtDiff(n.diff)+'</b><br>'+
+    '<em>Split</em><b class="'+(n.split?'amber':'mute')+'">'+(n.split?'YES · 4 children':'NO · leaf')+'</b>';
+  treeTip.classList.add('on');
+  placeTip(mx,my);
+}
+
+function placeTip(mx,my){
+  var w=treeTip.offsetWidth, h=treeTip.offsetHeight;
+  var L=mx+15; if(L+w>TW) L=mx-15-w; if(L<0) L=0;
+  var T2=my+18; if(T2+h>TH) T2=my-14-h; if(T2<0) T2=0;
+  treeTip.style.transform='translate('+Math.round(L)+'px,'+Math.round(T2)+'px)';
+}
+
+treeCv.addEventListener('pointermove',function(e){
+  var p=treeXY(e); if(!p) return;
+  var h=treeHit(p.x,p.y);
+  if(h!==hoverIdx){
+    hoverIdx=h;
+    if(h<0) treeTip.classList.remove('on'); else showTip(h,p.x,p.y);
+    render();
+  }else if(h>=0){ placeTip(p.x,p.y); }
+});
+treeCv.addEventListener('pointerleave',function(){
+  if(hoverIdx<0) return;
+  hoverIdx=-1; treeTip.classList.remove('on'); render();
+});
+treeCv.addEventListener('click',function(e){
+  var p=treeXY(e); if(!p) return;
+  var h=treeHit(p.x,p.y);
+  if(h>=0){ stop(); setK(h+1); }
+});
+
+if(window.ResizeObserver){
+  new ResizeObserver(function(){
+    var w=treeHold.clientWidth||0;
+    if(Math.abs(w-TW)<0.5) return;
+    fitTree(); drawTree();
+  }).observe(treeHold);
+}else{
+  window.addEventListener('resize',function(){ fitTree(); drawTree(); });
+}
+
+/* ---------------- render ---------------- */
+var k=0;
+
+function render(){
+  decTo(k);
+  leafTo(k);
+
+  ectx.clearRect(0,0,VIEW,VIEW);
+  ectx.drawImage(srcOff,0,0,VIEW,VIEW);
+  ectx.drawImage(leafCv,0,0,VIEW,VIEW);
+
+  var n = k>0 ? nodes[k-1] : null;
+  if(n){
+    if(n.parent>=0){
+      var p=nodes[n.parent].rect;
+      ectx.save();
+      ectx.setLineDash([5,5]);
+      ectx.strokeStyle='rgba(154,90,18,0.70)';
+      ectx.lineWidth=1;
+      ectx.strokeRect(p.x*SC+0.5,p.y*SC+0.5,p.w*SC-1,p.h*SC-1);
+      ectx.restore();
+    }
+    var r=n.rect;
+    var rx=r.x*SC, ry=r.y*SC, rw=r.w*SC, rh=r.h*SC;
+    ectx.save();
+    // The frame runs the full tonal range, so no single colour stays visible over all of it.
+    // Paper ring / ink ring / amber core: whatever the pixel underneath, one of the three is far from it.
+    var crx=rx+1, cry=ry+1, crw=Math.max(2,rw-2), crh=Math.max(2,rh-2);
+    ectx.lineJoin='miter';
+    ectx.strokeStyle=RET_PAPER; ectx.lineWidth=6; ectx.strokeRect(crx,cry,crw,crh);
+    ectx.strokeStyle=RET_INK;   ectx.lineWidth=4; ectx.strokeRect(crx,cry,crw,crh);
+    ectx.shadowColor='rgba(201,121,26,0.45)';
+    ectx.shadowBlur=5;
+    ectx.strokeStyle=RET_AMBER; ectx.lineWidth=2;   ectx.strokeRect(crx,cry,crw,crh);
+    ectx.shadowBlur=0;
+    if(rw<=100){
+      // deep nodes are only a few screen pixels wide; corner brackets keep them findable
+      var g=5, a=9, hx=Math.round(rx)+0.5, hy=Math.round(ry)+0.5, hw2=Math.round(rw), hh2=Math.round(rh);
+      ectx.beginPath();
+      ectx.moveTo(hx-g-a,hy-g);       ectx.lineTo(hx-g,hy-g);       ectx.lineTo(hx-g,hy-g-a);
+      ectx.moveTo(hx+hw2+g+a,hy-g);   ectx.lineTo(hx+hw2+g,hy-g);   ectx.lineTo(hx+hw2+g,hy-g-a);
+      ectx.moveTo(hx-g-a,hy+hh2+g);   ectx.lineTo(hx-g,hy+hh2+g);   ectx.lineTo(hx-g,hy+hh2+g+a);
+      ectx.moveTo(hx+hw2+g+a,hy+hh2+g); ectx.lineTo(hx+hw2+g,hy+hh2+g); ectx.lineTo(hx+hw2+g,hy+hh2+g+a);
+      ectx.strokeStyle=RET_PAPER; ectx.lineWidth=3.5; ectx.stroke();
+      ectx.strokeStyle=RET_INK;   ectx.lineWidth=2.2; ectx.stroke();
+      ectx.strokeStyle=RET_AMBER; ectx.lineWidth=1;   ectx.stroke();
+    }
+    ectx.restore();
+  }
+
+  if(hoverIdx>=0 && hoverIdx<N){
+    var hr=nodes[hoverIdx].rect;
+    var hx=Math.round(hr.x*SC)+0.5, hy=Math.round(hr.y*SC)+0.5;
+    var hw3=Math.max(2,Math.round(hr.w*SC)-1), hh3=Math.max(2,Math.round(hr.h*SC)-1);
+    ectx.save();
+    ectx.strokeStyle='rgba(251,250,246,0.92)'; ectx.lineWidth=3;
+    ectx.strokeRect(hx,hy,hw3,hh3);
+    ectx.strokeStyle='rgba(29,27,23,0.88)'; ectx.lineWidth=1.25;
+    ectx.strokeRect(hx,hy,hw3,hh3);
+    if(hw3<26){
+      ectx.setLineDash([3,4]);
+      ectx.strokeStyle='rgba(29,27,23,0.42)';
+      ectx.beginPath();
+      ectx.moveTo(hx+hw3/2,0); ectx.lineTo(hx+hw3/2,hy-4);
+      ectx.moveTo(hx+hw3/2,hy+hh3+4); ectx.lineTo(hx+hw3/2,VIEW);
+      ectx.moveTo(0,hy+hh3/2); ectx.lineTo(hx-4,hy+hh3/2);
+      ectx.moveTo(hx+hw3+4,hy+hh3/2); ectx.lineTo(VIEW,hy+hh3/2);
+      ectx.stroke();
+    }
+    ectx.restore();
+  }
+
+  doctx.putImageData(decImg,0,0);
+  dctx.clearRect(0,0,VIEW,VIEW);
+  dctx.drawImage(decOff,0,0,VIEW,VIEW);
+
+  $('rIdx').textContent   = n ? '#'+String(n.index).padStart(5,'0') : '—';
+  $('rDepth').textContent = n ? (n.depth+' / '+maxLevel) : '—';
+  $('rRect').textContent  = n ? (n.rect.x+', '+n.rect.y+', '+n.rect.w+', '+n.rect.h) : '—';
+  $('rAvg').textContent   = n ? n.avg : '—';
+  $('rPar').textContent   = n ? n.parentAvg : '—';
+  $('rDiff').textContent  = n ? fmtDiff(n.diff) : '—';
+  var sp=$('rSplit');
+  sp.textContent = n ? (n.split?'YES · 4 children':'NO · leaf') : '—';
+  sp.className = n ? (n.split?'amber':'mute') : '';
+
+  paintPipe(k);
+  paintTicks(k);
+  drawTree();
+  paintGutter(n?n.depth:-1);
+
+  var bytes = Math.ceil(k*9/8);
+  $('bSent').textContent = bytes.toLocaleString()+' B';
+  $('bFill').style.width = Math.min(100, bytes/RAW*100)+'%';
+  $('bRatio').textContent = bytes>0 ? (RAW/bytes).toFixed(2)+'×' : '—';
+
+  $('dNodes').textContent = k.toLocaleString();
+  $('dQueue').textContent = Math.max(0, dec.q.length-dec.head).toLocaleString();
+
+  $('stepOut').innerHTML = k.toLocaleString()+' <em>/</em> '+N.toLocaleString();
+  var sr=$('stepRange');
+  if(+sr.value!==k) sr.value=k;
+}
+
+function setK(v){
+  var nk=clamp(Math.round(v),0,N);
+  if(nk===k){ return; }
+  k=nk;
+  render();
+}
+
+/* ---------------- regeneration ---------------- */
+function regenerate(keepFraction){
+  var frac = (typeof keepFraction==='number') ? keepFraction : (N>0 ? k/N : 0);
+  build(T);
+  treeBuild();
+  buildTicks();
+  leafReset();
+  decReset();
+  $('stepRange').max=N;
+  $('chipNodes').textContent=N.toLocaleString();
+  $('chipDepth').textContent=maxLevel;
+  k=clamp(Math.round(frac*N),0,N);
+  render();
+}
+
+/* ---------------- transport controls ---------------- */
+var playing=false, raf=0, speed=4;
+var playBtn=$('playBtn');
+
+function tick(){
+  if(!playing) return;
+  setK(k+speed);
+  if(k>=N){ stop(); return; }
+  raf=requestAnimationFrame(tick);
+}
+function play(){
+  if(N===0) return;
+  if(k>=N){ k=0; render(); }
+  playing=true;
+  playBtn.textContent='Pause';
+  playBtn.classList.add('is-on');
+  cancelAnimationFrame(raf);
+  raf=requestAnimationFrame(tick);
+}
+function stop(){
+  playing=false;
+  cancelAnimationFrame(raf);
+  playBtn.textContent='Play';
+  playBtn.classList.remove('is-on');
+}
+function toggle(){ playing?stop():play(); }
+
+playBtn.addEventListener('click',toggle);
+$('speedSel').addEventListener('change',function(){ speed=+this.value; });
+$('stepRange').addEventListener('input',function(){ stop(); setK(+this.value); });
+$('thrRange').addEventListener('input',function(){
+  T=+this.value;
+  $('thrOut').textContent=T;
+  stop();
+  regenerate();
+});
+$('loadBtn').addEventListener('click',function(){ $('fileIn').click(); });
+$('fileIn').addEventListener('change',function(){
+  if(this.files && this.files[0]) imageFromFile(this.files[0]);
+  this.value='';
+});
+$('resetBtn').addEventListener('click',function(){
+  stop(); defaultImage(); regenerate(0); play();
+});
+
+document.addEventListener('keydown',function(e){
+  var t=e.target, tn=t&&t.tagName;
+  if(tn==='INPUT'||tn==='SELECT'||tn==='TEXTAREA'||tn==='BUTTON') return;
+  if(e.key==='ArrowRight'){ e.preventDefault(); stop(); setK(k+1); }
+  else if(e.key==='ArrowLeft'){ e.preventDefault(); stop(); setK(k-1); }
+  else if(e.key===' '||e.code==='Space'){ e.preventDefault(); toggle(); }
+});
+
+/* ---------------- boot ---------------- */
+$('bRaw').textContent=RAW.toLocaleString()+' B';
+defaultImage();
+regenerate(0);
+setTimeout(function(){ if(k===0 && !playing) play(); },1150);
+
+})();
+</script>
+</body>
+</html>
