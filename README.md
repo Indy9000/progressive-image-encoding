@@ -2,6 +2,8 @@
 
 Interactive pages that show how an image can be sent as a quadtree: cut the picture into four quadrants, cut each quadrant again, and send one number per node. The decoder paints a rough version after a handful of bytes and keeps sharpening as more arrive.
 
+![Encoder, transport pipe and decoder side by side](screenshot.png)
+
 Watch the explainer:
 
 - Instagram: https://www.instagram.com/coding.with.indy?igsi=MXZjNzRxYzUyNnN4cg%3D%3D&utm_source=qr
